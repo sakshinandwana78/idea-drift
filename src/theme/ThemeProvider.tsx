@@ -48,7 +48,7 @@ const lightTheme: Theme = {
   colors: {
     primary: '#1F628E',
     primarySoft: '#D6E6F1',
-    background: '#F4F8FB',
+    background: '#f3f5ff',
     surface: '#FFFFFF',
     surfaceAlt: '#EAF2F8',
     card: '#FFFFFF',

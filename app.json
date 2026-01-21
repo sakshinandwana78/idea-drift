@@ -7,6 +7,9 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "extra": {
+      "EXPO_PUBLIC_OPENAI_API_KEY": "${EXPO_PUBLIC_OPENAI_API_KEY}"
+    },
     "splash": {
       "image": "./assets/IDEA DRIFT (1080 x 1920 px).png",
       "resizeMode": "cover",

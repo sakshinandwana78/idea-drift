@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, Image } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { useAuth } from '../auth/AuthContext';
 import { listenNotes, deleteNoteIdea } from '../services/ideasService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { IdeasStackParamList } from '../navigation/types';
+import { Feather } from '@expo/vector-icons';
 
 type Props = NativeStackScreenProps<IdeasStackParamList, 'SavedNotes'>;
 
@@ -68,12 +69,13 @@ export const SavedNotesScreen = ({ navigation }: Props) => {
                 ) : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <Text style={[styles.cardMeta, { color: '#666666' }]}>{new Date(item.createdAt).toLocaleString()}</Text>
-                  <Text
+                  <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={() => deleteNoteIdea(item.id)}
-                    style={[styles.cardMeta, { color: '#D9534F', fontWeight: '700' }]}
+                    style={styles.deleteButton}
                   >
-                    Delete
-                  </Text>
+                    <Feather name="trash-2" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
               </View>
             );
@@ -125,5 +127,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     paddingTop: 6,
+  },
+  deleteButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
   },
 });

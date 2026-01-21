@@ -1,6 +1,6 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import * as firebaseAuth from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 
@@ -19,4 +19,6 @@ export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = (firebaseAuth as any).initializeAuth(app, {
   persistence: (firebaseAuth as any).getReactNativePersistence(AsyncStorage),
 });
-export const db = getFirestore(app);
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache(),
+});

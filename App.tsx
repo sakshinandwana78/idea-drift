@@ -1,7 +1,9 @@
 import React from 'react';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
+import { View, Text } from 'react-native';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { AppStateProvider } from './src/state/AppState';
 import { WriteIdeaScreen } from './src/screens/WriteIdeaScreen';
@@ -15,10 +17,14 @@ import { SignupScreen } from './src/screens/SignupScreen';
 import { ForgotPasswordScreen } from './src/screens/ForgotPasswordScreen';
 import type { RootStackParamList } from './src/navigation/types';
 import { DashboardScreen } from './src/screens/DashboardScreen';
+import { CreateIdeaScreen } from './src/screens/CreateIdeaScreen';
+import { IdeaDetailScreen } from './src/screens/IdeaDetailScreen';
+import { FavoritesScreen } from './src/screens/FavoritesScreen';
 import { AuthProvider, useAuth } from './src/auth/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AuthStackParamList } from './src/navigation/types';
 import Toast from 'react-native-toast-message';
+import { OnboardingScreen } from './src/screens/OnboardingScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -46,7 +52,7 @@ const AppContent = () => {
         const token = await AsyncStorage.getItem('auth_token');
         if (active) setIsStoredLoggedIn(Boolean(token));
       } finally {
-        if (active) setTimeout(() => setBootLoading(false), 6000);
+        if (active) setTimeout(() => setBootLoading(false), 4500);
       }
     };
     bootstrap();
@@ -57,48 +63,68 @@ const AppContent = () => {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <NavigationContainer theme={isDark ? DarkTheme : DefaultTheme}>
-        {initializing || bootLoading ? (
-          <Stack.Navigator
-            screenOptions={{
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTitleStyle: { color: theme.colors.textPrimary, fontWeight: '600' },
-              headerTintColor: theme.colors.textPrimary,
-            }}
-          >
-            <Stack.Screen name="AppSplashScreen" component={AppSplashScreen} options={{ headerShown: false }} />
-          </Stack.Navigator>
-        ) : (
-          <Stack.Navigator
-            initialRouteName={user || isStoredLoggedIn ? 'MainTabs' : 'AuthStack'}
-            key={user || isStoredLoggedIn ? 'app' : 'auth'}
-            screenOptions={{
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTitleStyle: { color: theme.colors.textPrimary, fontWeight: '600' },
-              headerTintColor: theme.colors.textPrimary,
-            }}
-          >
-            {/*
-              Root Cause previously: MainTabs was effectively mounted by default,
-              skipping AuthStack for first-time users.
-              Fix: Choose initialRouteName based on real auth state (Firebase user OR stored token)
-              and remount via key when auth state changes.
-            */}
-            <Stack.Screen
-              name="AuthStack"
-              component={AuthStackScreen}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen name="MainTabs" component={MainTabs} options={{ headerShown: false }} />
-            <Stack.Screen
-              name="CaptureMethod"
-              component={CaptureMethodScreen}
-              options={{ title: 'CAPTURE IDEA', headerTitleStyle: { fontWeight: '700' } }}
-            />
-          </Stack.Navigator>
-        )}
-      </NavigationContainer>
-      <Toast />
+      <SafeAreaProvider>
+        <NavigationContainer theme={isDark ? DarkTheme : DefaultTheme}>
+          {initializing || bootLoading ? (
+            <Stack.Navigator
+              screenOptions={{
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTitleStyle: { color: theme.colors.textPrimary, fontWeight: '600' },
+                headerTintColor: theme.colors.textPrimary,
+              }}
+            >
+              <Stack.Screen name="AppSplashScreen" component={AppSplashScreen} options={{ headerShown: false }} />
+            </Stack.Navigator>
+          ) : (
+            <Stack.Navigator
+              initialRouteName="Onboarding"
+              key={user || isStoredLoggedIn ? 'app' : 'auth'}
+              screenOptions={{
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTitleStyle: { color: theme.colors.textPrimary, fontWeight: '600' },
+                headerTintColor: theme.colors.textPrimary,
+              }}
+            >
+              {/*
+                Root Cause previously: MainTabs was effectively mounted by default,
+                skipping AuthStack for first-time users.
+                Fix: Choose initialRouteName based on real auth state (Firebase user OR stored token)
+                and remount via key when auth state changes.
+              */}
+              <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="AuthStack"
+                component={AuthStackScreen}
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen name="MainTabs" component={MainTabs as any} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="NewIdea"
+                component={CreateIdeaScreen as any}
+                options={{
+                  headerShown: true,
+                  title: 'New Idea',
+                  headerStyle: { backgroundColor: '#233DFF' },
+                  headerTintColor: '#FFFFFF',
+                  headerTitleStyle: { color: '#FFFFFF', fontWeight: '600' },
+                }}
+              />
+              <Stack.Screen name="IdeaDetail" component={IdeaDetailScreen as any} options={{ headerShown: true, title: 'Idea Details' }} />
+              <Stack.Screen name="Favorites" component={FavoritesScreen as any} options={{ headerShown: true, title: 'Favorites' }} />
+            </Stack.Navigator>
+          )}
+        </NavigationContainer>
+      </SafeAreaProvider>
+      <Toast
+        config={{
+          success: ({ text1, text2 }) => (
+            <View style={{ backgroundColor: '#10B981', borderRadius: 8, paddingVertical: 12, paddingHorizontal: 16 }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{text1}</Text>
+              {text2 ? <Text style={{ color: '#E6FFF5', marginTop: 4 }}>{text2}</Text> : null}
+            </View>
+          ),
+        }}
+      />
     </>
   );
 };

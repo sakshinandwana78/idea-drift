@@ -78,12 +78,7 @@ export const CaptureMethodScreen = ({ navigation }: Props) => {
             iconSource={WRITE_ICON}
             title="Write idea"
             subtitle="Type your thought as text."
-            onPress={() =>
-              navigation.navigate('MainTabs', {
-                screen: 'Ideas',
-                params: { screen: 'NoteIdea' },
-              })
-            }
+            onPress={() => navigation.navigate('NewIdea')}
             backgroundColor="#FFFFFF"
             borderColor="#E0E0F0"
           />
@@ -91,12 +86,7 @@ export const CaptureMethodScreen = ({ navigation }: Props) => {
             iconSource={SCREENSHOT_ICON}
             title="Attach screenshot"
             subtitle="Capture visual inspiration."
-            onPress={() =>
-              navigation.navigate('MainTabs', {
-                screen: 'Ideas',
-                params: { screen: 'NoteIdea' },
-              })
-            }
+            onPress={() => navigation.navigate('NewIdea')}
             backgroundColor="#FFFFFF"
             borderColor="#E0E0F0"
           />
@@ -104,12 +94,7 @@ export const CaptureMethodScreen = ({ navigation }: Props) => {
             iconSource={VOICE_ICON}
             title="Voice note"
             subtitle="Speak your idea out loud."
-            onPress={() =>
-              navigation.navigate('MainTabs', {
-                screen: 'Ideas',
-                params: { screen: 'RecordIdea' },
-              })
-            }
+            onPress={() => navigation.navigate('NewIdea')}
             backgroundColor="#FFFFFF"
             borderColor="#E0E0F0"
           />

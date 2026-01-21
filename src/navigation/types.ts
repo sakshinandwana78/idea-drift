@@ -7,6 +7,11 @@ export type RootStackParamList = {
   LoginScreen: undefined;
   SignupScreen: undefined;
   ForgotPasswordScreen: undefined;
+  Onboarding: undefined;
+  Home: undefined;
+  NewIdea: { id?: string } | undefined;
+  IdeaDetail: { id: string } | undefined;
+  Favorites: undefined;
 };
 
 export type AuthStackParamList = {
@@ -26,6 +31,7 @@ export type IdeasStackParamList = {
 
 export type MainTabParamList = {
   Home: { showLoginPopup?: boolean } | undefined;
-  Ideas: NavigatorScreenParams<IdeasStackParamList> | undefined;
+  Achieved: undefined;
+  Favorites: undefined;
   Settings: undefined;
 };

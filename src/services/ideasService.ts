@@ -5,9 +5,21 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 export type Idea = {
   id: string;
   text?: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  priority?: 'low' | 'med' | 'high';
+  progress?: number;
+  favorite?: boolean;
+  isFavorite?: boolean;
+  isDraft?: boolean;
+  completed?: boolean;
+  updatedAt?: number;
+  completedAt?: number;
   audioUrl?: string;
   imageUrl?: string;
   imageUrls?: string[];
+  searchIndex?: string;
   createdAt: number;
   userId: string;
 };
@@ -27,9 +39,136 @@ export const listenUserIdeas = (uid: string, onData: (ideas: Idea[]) => void) =>
       list.push({
         id: d.id,
         text: data.text ? String(data.text) : undefined,
+        title: data.title ? String(data.title) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        category: data.category ? String(data.category) : undefined,
+        priority: data.priority === 'high' || data.priority === 'med' || data.priority === 'low' ? data.priority : undefined,
+        progress: typeof (data as any).progress === 'number' ? Number((data as any).progress) : undefined,
+        favorite: typeof (data as any).favorite === 'boolean' ? Boolean((data as any).favorite) : undefined,
+        isFavorite: typeof (data as any).isFavorite === 'boolean' ? Boolean((data as any).isFavorite) : undefined,
+        isDraft: typeof (data as any).isDraft === 'boolean' ? Boolean((data as any).isDraft) : undefined,
+        completed: Boolean((data as any).completed),
+        updatedAt: typeof (data as any).updatedAt === 'number' ? Number((data as any).updatedAt) : undefined,
+        completedAt: typeof (data as any).completedAt === 'number' ? Number((data as any).completedAt) : undefined,
         audioUrl: data.audioUrl ? String(data.audioUrl) : undefined,
         imageUrl: urls?.[0],
         imageUrls: urls,
+        searchIndex: typeof (data as any).searchIndex === 'string' ? String((data as any).searchIndex) : undefined,
+        createdAt: Number(data.createdAt ?? Date.now()),
+        userId: uid,
+      });
+    });
+    onData(list);
+  });
+};
+
+export const listenUserFavorites = (uid: string, onData: (ideas: Idea[]) => void) => {
+  const col = collection(db, 'users', uid, 'ideas');
+  const q = query(col, where('isFavorite', '==', true), orderBy('createdAt', 'desc'));
+  return onSnapshot(q, (snap) => {
+    const list: Idea[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as Partial<Idea>;
+      const urls = Array.isArray((data as any).imageUrls)
+        ? ((data as any).imageUrls as string[]).map(String)
+        : data.imageUrl
+        ? [String(data.imageUrl)]
+        : undefined;
+      list.push({
+        id: d.id,
+        text: data.text ? String(data.text) : undefined,
+        title: data.title ? String(data.title) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        category: data.category ? String(data.category) : undefined,
+        priority: data.priority === 'high' || data.priority === 'med' || data.priority === 'low' ? data.priority : undefined,
+        progress: typeof (data as any).progress === 'number' ? Number((data as any).progress) : undefined,
+        favorite: typeof (data as any).favorite === 'boolean' ? Boolean((data as any).favorite) : undefined,
+        isFavorite: typeof (data as any).isFavorite === 'boolean' ? Boolean((data as any).isFavorite) : undefined,
+        completed: Boolean((data as any).completed),
+        updatedAt: typeof (data as any).updatedAt === 'number' ? Number((data as any).updatedAt) : undefined,
+        completedAt: typeof (data as any).completedAt === 'number' ? Number((data as any).completedAt) : undefined,
+
+        audioUrl: data.audioUrl ? String(data.audioUrl) : undefined,
+        imageUrl: urls?.[0],
+        imageUrls: urls,
+        searchIndex: typeof (data as any).searchIndex === 'string' ? String((data as any).searchIndex) : undefined,
+        createdAt: Number(data.createdAt ?? Date.now()),
+        userId: uid,
+      });
+    });
+    onData(list);
+  });
+};
+
+export const listenUserDrafts = (uid: string, onData: (ideas: Idea[]) => void) => {
+  const col = collection(db, 'users', uid, 'ideas');
+  const q = query(col, where('isDraft', '==', true), orderBy('createdAt', 'desc'));
+  return onSnapshot(q, (snap) => {
+    const list: Idea[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as Partial<Idea>;
+      const urls = Array.isArray((data as any).imageUrls)
+        ? ((data as any).imageUrls as string[]).map(String)
+        : data.imageUrl
+        ? [String(data.imageUrl)]
+        : undefined;
+      list.push({
+        id: d.id,
+        text: data.text ? String(data.text) : undefined,
+        title: data.title ? String(data.title) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        category: data.category ? String(data.category) : undefined,
+        priority: data.priority === 'high' || data.priority === 'med' || data.priority === 'low' ? data.priority : undefined,
+        progress: typeof (data as any).progress === 'number' ? Number((data as any).progress) : undefined,
+        favorite: typeof (data as any).favorite === 'boolean' ? Boolean((data as any).favorite) : undefined,
+        isFavorite: typeof (data as any).isFavorite === 'boolean' ? Boolean((data as any).isFavorite) : undefined,
+        isDraft: true,
+        completed: Boolean((data as any).completed),
+        updatedAt: typeof (data as any).updatedAt === 'number' ? Number((data as any).updatedAt) : undefined,
+        completedAt: typeof (data as any).completedAt === 'number' ? Number((data as any).completedAt) : undefined,
+
+        audioUrl: data.audioUrl ? String(data.audioUrl) : undefined,
+        imageUrl: urls?.[0],
+        imageUrls: urls,
+        searchIndex: typeof (data as any).searchIndex === 'string' ? String((data as any).searchIndex) : undefined,
+        createdAt: Number(data.createdAt ?? Date.now()),
+        userId: uid,
+      });
+    });
+    onData(list);
+  });
+};
+
+export const listenUserCompleted = (uid: string, onData: (ideas: Idea[]) => void) => {
+  const col = collection(db, 'users', uid, 'ideas');
+  const q = query(col, where('completed', '==', true), orderBy('updatedAt', 'desc'));
+  return onSnapshot(q, (snap) => {
+    const list: Idea[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as Partial<Idea>;
+      const urls = Array.isArray((data as any).imageUrls)
+        ? ((data as any).imageUrls as string[]).map(String)
+        : data.imageUrl
+        ? [String(data.imageUrl)]
+        : undefined;
+      list.push({
+        id: d.id,
+        text: data.text ? String(data.text) : undefined,
+        title: data.title ? String(data.title) : undefined,
+        description: data.description ? String(data.description) : undefined,
+        category: data.category ? String(data.category) : undefined,
+        priority: data.priority === 'high' || data.priority === 'med' || data.priority === 'low' ? data.priority : undefined,
+        progress: typeof (data as any).progress === 'number' ? Number((data as any).progress) : undefined,
+        favorite: typeof (data as any).favorite === 'boolean' ? Boolean((data as any).favorite) : undefined,
+        isFavorite: typeof (data as any).isFavorite === 'boolean' ? Boolean((data as any).isFavorite) : undefined,
+        isDraft: typeof (data as any).isDraft === 'boolean' ? Boolean((data as any).isDraft) : undefined,
+        completed: true,
+        updatedAt: typeof (data as any).updatedAt === 'number' ? Number((data as any).updatedAt) : undefined,
+        completedAt: typeof (data as any).completedAt === 'number' ? Number((data as any).completedAt) : undefined,
+        audioUrl: data.audioUrl ? String(data.audioUrl) : undefined,
+        imageUrl: urls?.[0],
+        imageUrls: urls,
+        searchIndex: typeof (data as any).searchIndex === 'string' ? String((data as any).searchIndex) : undefined,
         createdAt: Number(data.createdAt ?? Date.now()),
         userId: uid,
       });
@@ -107,24 +246,32 @@ export const getIdea = async (uid: string, id: string): Promise<Idea | null> => 
     audioUrl: data.audioUrl ? String(data.audioUrl) : undefined,
     imageUrl: urls?.[0],
     imageUrls: urls,
+    completedAt: typeof (data as any).completedAt === 'number' ? Number((data as any).completedAt) : undefined,
     createdAt: Number(data.createdAt ?? Date.now()),
     userId: uid,
   };
 };
 
 // Notes: subscribe to current user's notes
-export const listenNotes = (uid: string, onData: (notes: { id: string; text: string; imageUris?: string[]; createdAt: number }[]) => void) => {
+export const listenNotes = (
+  uid: string,
+  onData: (notes: { id: string; text: string; title?: string; tags?: string[]; priority?: 'low' | 'medium' | 'high'; captureDate?: number; imageUris?: string[]; createdAt: number }[]) => void
+) => {
   const colRef = collection(db, 'notes');
   const q = query(colRef, where('userId', '==', uid), orderBy('createdAt', 'desc'));
   return onSnapshot(
     q,
     (snap) => {
-      const list: { id: string; text: string; imageUris?: string[]; createdAt: number }[] = [];
+      const list: { id: string; text: string; title?: string; tags?: string[]; priority?: 'low' | 'medium' | 'high'; captureDate?: number; imageUris?: string[]; createdAt: number }[] = [];
       snap.forEach((d) => {
         const data = d.data() as any;
         list.push({
           id: d.id,
           text: String(data.text ?? ''),
+          title: typeof data.title === 'string' ? String(data.title) : undefined,
+          tags: Array.isArray(data.tags) ? (data.tags as any[]).map(String) : undefined,
+          priority: data.priority === 'low' || data.priority === 'medium' || data.priority === 'high' ? data.priority : undefined,
+          captureDate: typeof data.captureDate === 'number' ? Number(data.captureDate) : undefined,
           imageUris: Array.isArray(data.imageUris) ? data.imageUris.map(String) : [],
           createdAt: Number(data.createdAt ?? Date.now()),
         });
@@ -137,53 +284,52 @@ export const listenNotes = (uid: string, onData: (notes: { id: string; text: str
   );
 };
 
-// Create a note idea document
-export const createNoteIdea = async (uid: string, text: string, imageUris: string[]): Promise<string> => {
+export const createNoteIdea = async (
+  uid: string,
+  input: {
+    text: string;
+    title?: string;
+    tags?: string[];
+    priority?: 'low' | 'medium' | 'high';
+    captureDate?: number;
+    imageUris?: string[];
+  }
+): Promise<string> => {
   const colRef = collection(db, 'notes');
   const storage = getStorage(app);
   const refDoc = doc(colRef);
-  const trimmedText = String(text ?? '').trim();
+  const trimmedText = String(input.text ?? '').trim();
+  const trimmedTitle = typeof input.title === 'string' ? String(input.title).trim() : undefined;
   let uploadedImageUrls: string[] = [];
-  const inputUris = Array.isArray(imageUris) ? imageUris.map(String) : [];
-  console.log('Images count:', inputUris.length);
-  console.log('UID:', uid);
+  const inputUris = Array.isArray(input.imageUris) ? input.imageUris.map(String) : [];
   const ts = Date.now();
-  if (inputUris.length > 0) {
-    console.log('📤 Starting image uploads...');
-  }
-
   if (inputUris.length > 0) {
     for (let i = 0; i < inputUris.length; i++) {
       const uri = inputUris[i];
       if (!uri) continue;
-      try {
-        console.log(`Uploading image ${i}: ${uri}`);
-        const imageRef = ref(storage, `users/${uid}/notes/${ts}/image-${i}.jpg`);
-        const resp = await fetch(uri);
-        const blob = await resp.blob();
-        await uploadBytes(imageRef, blob);
-        const url = await getDownloadURL(imageRef);
-        uploadedImageUrls.push(url);
-        console.log(`✅ Image ${i} uploaded: ${url}`);
-      } catch (e: any) {
-        console.log(`❌ Image ${i} failed: ${e?.message || String(e)}`);
-        // Continue with other images; no crash
-      }
+      const imageRef = ref(storage, `users/${uid}/notes/${ts}/image-${i}.jpg`);
+      const resp = await fetch(uri);
+      const blob = await resp.blob();
+      await uploadBytes(imageRef, blob);
+      const url = await getDownloadURL(imageRef);
+      uploadedImageUrls.push(url);
     }
   }
 
-  const payload = {
+  const notePayload = {
     userId: uid,
     text: trimmedText,
+    title: trimmedTitle,
+    tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+    priority: input.priority === 'low' || input.priority === 'medium' || input.priority === 'high' ? input.priority : undefined,
+    captureDate: typeof input.captureDate === 'number' ? input.captureDate : undefined,
     imageUris: uploadedImageUrls,
     createdAt: ts,
   };
   try {
-    await setDoc(refDoc, payload);
-    console.log('createNoteIdea', { id: refDoc.id, payload });
+    await setDoc(refDoc, notePayload);
     return refDoc.id;
   } catch (e) {
-    console.error('createNoteIdea error', e);
     throw e;
   }
 };
@@ -270,4 +416,66 @@ export const deleteVoiceIdea = async (id: string): Promise<void> => {
     console.error('deleteVoiceIdea error', e);
     throw e;
   }
+};
+
+// Idea CRUD helpers for users/{uid}/ideas
+export const updateIdea = async (
+  uid: string,
+  id: string,
+  patch: Partial<Pick<Idea, 'title' | 'description' | 'category' | 'priority' | 'progress' | 'favorite' | 'isFavorite' | 'completed' | 'text' | 'audioUrl' | 'imageUrl' | 'imageUrls' | 'searchIndex'>>
+) => {
+  const refDoc = doc(db, 'users', uid, 'ideas', id);
+  const payload = {
+    ...patch,
+    updatedAt: Date.now(),
+  };
+  await setDoc(refDoc, payload as any, { merge: true });
+};
+
+export const deleteIdea = async (uid: string, id: string) => {
+  await deleteDoc(doc(db, 'users', uid, 'ideas', id));
+};
+
+export const setFavorite = async (uid: string, id: string, favorite: boolean) => {
+  await updateIdea(uid, id, { favorite, isFavorite: favorite });
+};
+
+export const setProgress = async (uid: string, id: string, progress: number) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+  await updateIdea(uid, id, { progress: clamped });
+};
+
+export const setCompleted = async (uid: string, id: string, completed: boolean) => {
+  const patch: Partial<Idea> = { completed };
+  if (completed) patch.progress = 100;
+  patch.isDraft = !completed;
+  patch.completedAt = completed ? Date.now() : undefined;
+  await updateIdea(uid, id, patch);
+};
+
+export const duplicateIdea = async (uid: string, id: string): Promise<string | null> => {
+  const src = await getIdea(uid, id);
+  if (!src) return null;
+  const ideasCol = collection(db, 'users', uid, 'ideas');
+  const refDoc = doc(ideasCol);
+  const now = Date.now();
+  const payload: Omit<Idea, 'id'> = {
+    text: src.text,
+    title: src.title ? `Copy • ${src.title}` : undefined,
+    description: src.description,
+    category: src.category,
+    priority: src.priority,
+    progress: typeof src.progress === 'number' ? src.progress : 0,
+    favorite: false,
+    isDraft: true,
+    completed: false,
+    updatedAt: now,
+    audioUrl: src.audioUrl,
+    imageUrl: src.imageUrl,
+    imageUrls: Array.isArray(src.imageUrls) ? [...src.imageUrls] : undefined,
+    createdAt: now,
+    userId: uid,
+  };
+  await setDoc(refDoc, payload as any);
+  return refDoc.id;
 };
