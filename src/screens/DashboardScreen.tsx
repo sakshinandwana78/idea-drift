@@ -29,7 +29,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SuccessPopup } from '../components/Popup';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../auth/AuthContext';
+import { API_ENDPOINTS } from '../../constants/apiConfig';
 import { listenUserIdeas, type Idea, setFavorite, deleteIdea as deleteIdeaSvc } from '../services/ideasService';
+ 
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'Home'>,
@@ -49,6 +51,7 @@ export const DashboardScreen = ({ navigation, route }: Props) => {
   const pulseAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const [pressed, setPressed] = useState<boolean>(false);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const favoritesCount = useMemo(() => ideas.filter(i => Boolean(i.isFavorite ?? i.favorite)).length, [ideas]);
 
@@ -160,6 +163,24 @@ export const DashboardScreen = ({ navigation, route }: Props) => {
     return d.toLocaleString(undefined, { month: 'short', day: 'numeric' });
   }, []);
   // restore original date style only
+  useEffect(() => {
+    if (!user?.uid) return;
+    const poll = async () => {
+      try {
+        const token = await user.getIdToken?.();
+        const res = await fetch(API_ENDPOINTS.PUSH_POLL, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json();
+        if (Array.isArray(data?.items) && data.items.length > 0) {
+          setUnreadCount(data.items.length);
+        }
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 5000);
+    return () => clearInterval(id);
+  }, [user?.uid]);
 
   const toggleFavorite = async (ideaId: string) => {
     if (!user?.uid) return;
@@ -268,6 +289,18 @@ export const DashboardScreen = ({ navigation, route }: Props) => {
               <Feather name="calendar" size={14} color="rgba(255,255,255,0.9)" />
               <Text style={styles.dateText}>{dateLabel}</Text>
             </View>
+            <TouchableOpacity
+              style={[styles.bellContainer, styles.yellow3DBell]}
+              onPress={() => { const c = unreadCount || 0; Alert.alert('Notifications', `You have ${c} new resurfaced ideas!`); if (c > 0) setUnreadCount(0); }}
+              activeOpacity={0.9}
+            >
+              <Ionicons name="notifications-outline" size={26} color="#FFD700" />
+              {unreadCount > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : String(unreadCount)}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -331,6 +364,7 @@ export const DashboardScreen = ({ navigation, route }: Props) => {
         <View style={styles.recentLabelWrap}>
           <Text style={styles.recentLabel}>Recent Ideas</Text>
         </View>
+        
 
         {!user?.uid ? (
           <View
@@ -420,7 +454,6 @@ export const DashboardScreen = ({ navigation, route }: Props) => {
           </View>
         )}
       </ImageBackground>
-      
       <SuccessPopup visible={loginSuccessVisible} message="Logged in successfully." />
     </SafeAreaView>
   );
@@ -511,6 +544,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     marginTop: 2,
+  },
+  bellContainer: {
+    marginLeft: 12,
+    padding: 4,
+  },
+  yellow3DBell: {
+    padding: 6,
+    backgroundColor: 'rgba(255, 215, 0, 0.15)',
+    borderRadius: 20,
+    shadowColor: '#FFD700',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 215, 0, 0.3)',
+  },
+  badge: {
+    position: 'absolute',
+    right: -6,
+    top: -6,
+    backgroundColor: '#FF3B30',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   floatingPlusButton: {
     position: 'absolute',

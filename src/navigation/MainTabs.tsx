@@ -84,7 +84,7 @@ const SettingsStackScreen = () => (
       component={SettingsScreen}
       options={({ navigation }) => ({
         headerShown: true,
-        headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+        headerStyle: { backgroundColor: '#3d60d5' },
         headerTintColor: '#FFFFFF',
         headerTitle: 'Settings',
         headerTitleAlign: 'left',
@@ -111,7 +111,7 @@ const AchievedStackScreen = () => (
       component={AchievedScreen as any}
       options={({ navigation }) => ({
         headerShown: true,
-        headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+        headerStyle: { backgroundColor: '#3d60d5' },
         headerTintColor: '#FFFFFF',
         headerTitle: 'Achieved',
         headerTitleAlign: 'left',
@@ -133,7 +133,7 @@ const AchievedStackScreen = () => (
       component={IdeaDetailScreen as any}
       options={{
         headerShown: true,
-        headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+        headerStyle: { backgroundColor: '#3d60d5' },
         headerTintColor: '#FFFFFF',
         headerTitle: 'Idea detail',
         headerTitleAlign: 'left',
@@ -150,7 +150,7 @@ const FavoritesStackScreen = () => (
       component={FavoritesScreen as any}
       options={({ navigation }) => ({
         headerShown: true,
-        headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+        headerStyle: { backgroundColor: '#3d60d5' },
         headerTintColor: '#FFFFFF',
         headerTitle: 'Favorites',
         headerTitleAlign: 'left',
@@ -172,7 +172,7 @@ const FavoritesStackScreen = () => (
       component={IdeaDetailScreen as any}
       options={{
         headerShown: true,
-        headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+        headerStyle: { backgroundColor: '#3d60d5' },
         headerTintColor: '#FFFFFF',
         headerTitle: 'Idea detail',
         headerTitleAlign: 'left',

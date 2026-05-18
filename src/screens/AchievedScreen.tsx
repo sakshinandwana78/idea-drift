@@ -20,7 +20,7 @@ export const AchievedScreen = ({ navigation }: any) => {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = IdeasService.listenUserCompleted(user.uid, setIdeas);
+    const unsub = IdeasService.listenUserCompleted(user.uid, setIdeas);                 
     return () => {
       unsub && unsub();
     };

@@ -11,6 +11,8 @@ export type RootStackParamList = {
   Home: undefined;
   NewIdea: { id?: string } | undefined;
   IdeaDetail: { id: string } | undefined;
+  AIResurfaceDetail: { title: string; category: string; notes: string } | undefined;
+  ResurfaceIdea: { ideaText: string; ideaCategory: string };
   Favorites: undefined;
 };
 

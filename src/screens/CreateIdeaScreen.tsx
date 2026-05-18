@@ -1,7 +1,5 @@
-
-
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, Pressable, Vibration, Alert, Image, KeyboardAvoidingView, Platform, Modal, ScrollView } from 'react-native';
+  import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Pressable, Vibration, Alert, Image, KeyboardAvoidingView, Platform, Modal, ScrollView, FlatList, ActivityIndicator } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +13,14 @@ import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { LinearGradient } from 'expo-linear-gradient';
+import { API_ENDPOINTS } from '../../constants/apiConfig';
+
+interface TranscriptionResponse {
+  text: string;
+  category: string;
+  confidence: number;
+  error?: string;
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NewIdea'>;
 
@@ -30,20 +36,38 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [isTranscribing, setIsTranscribing] = useState<boolean>(false);
   const [attachModalVisible, setAttachModalVisible] = useState<boolean>(false);
-  const [dateModalVisible, setDateModalVisible] = useState<boolean>(false);
   const [categoryModalVisible, setCategoryModalVisible] = useState<boolean>(false);
+  const [showAIPlan, setShowAIPlan] = useState<boolean>(false);
+  const [aiPlan, setAiPlan] = useState<string[]>([]);
+  const [showAIResurface, setShowAIResurface] = useState<boolean>(false);
+  const [resurfacePlan, setResurfacePlan] = useState<string[]>([]);
+  const [resurfaceLoading, setResurfaceLoading] = useState<boolean>(false);
+  const [autoCatLoading, setAutoCatLoading] = useState<boolean>(false);
+  const [isAICategory, setIsAICategory] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
   
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [calMonth, setCalMonth] = useState<number>(new Date().getMonth());
-  const [calYear, setCalYear] = useState<number>(new Date().getFullYear());
   const recordingRef = useRef<Audio.Recording | null>(null);
   const recordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoCatTimeoutRef = useRef<any>(null);
   const todayLabel = new Date().toLocaleDateString();
   
 
   const CATEGORIES = ['General', 'Design', 'Product', 'Marketing', 'Tech', 'Growth', 'UX', 'Content', 'Finance', 'Operations'];
 
   // Remove entrance animations for a clean, professional layout
+
+  useEffect(() => {
+    const run = async () => {
+      console.log('🔥 FIREBASE USER:', user?.uid);
+      try {
+        if (user?.getIdToken) {
+          const token = await user.getIdToken();
+          console.log('🔥 FIREBASE TOKEN:', token);
+        }
+      } catch {}
+    };
+    run();
+  }, [user?.uid]);
 
   useEffect(() => {
     const id = route.params?.id;
@@ -57,12 +81,7 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
         setTitle(String(data.title ?? ''));
         setDescription(String(data.description ?? ''));
         setCategory(String(data.category ?? 'General'));
-        if (typeof data.createdAt === 'number') {
-          const dte = new Date(data.createdAt);
-          setSelectedDate(dte);
-          setCalMonth(dte.getMonth());
-          setCalYear(dte.getFullYear());
-        }
+        // Date picker removed; createdAt will default to now on save
       })
       .catch(() => {});
   }, [route.params?.id, user?.uid]);
@@ -76,6 +95,166 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
     return true;
   };
 
+  const autoCategorizeIdea = useCallback(async (text: string) => {
+    try {
+      const raw = String(text || '');
+      const trimmed = raw.trim();
+      console.log('autoCat:start', { len: trimmed.length, text: trimmed });
+      if (!trimmed || trimmed.length < 4) {
+        console.log('autoCat:skip-short');
+        setAutoCatLoading(false);
+        return;
+      }
+      setAutoCatLoading(true);
+      const payload: any = { text: trimmed };
+      let url = API_ENDPOINTS.AUTO_CATEGORIZE;
+      console.log('autoCat:primary-url', url);
+      let resp: any;
+      try {
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch (e: any) {
+        console.log('autoCat:primary-fetch-error', e?.message || e);
+      }
+      if (!resp || !resp.ok) {
+        const fallbackUrl = API_ENDPOINTS.AUTO_CATEGORIZE;
+        console.log('autoCat:fallback-url', fallbackUrl);
+        try {
+          resp = await fetch(fallbackUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        } catch (e: any) {
+          console.log('autoCat:fallback-fetch-error', e?.message || e);
+        }
+      }
+      if (!resp) {
+        console.log('autoCat:no-response');
+        return;
+      }
+      console.log('autoCat:resp-ok', resp.ok, 'status', resp.status);
+      let data: any = {};
+      try {
+        data = await resp.json();
+      } catch (e: any) {
+        console.log('autoCat:json-parse-error', e?.message || e);
+      }
+      console.log('autoCat:response', data);
+      console.log('autoCat:resp-json', data);
+      const rawCat: any = (data && (data.category as any)) || '';
+      const cat = String(rawCat || '').trim();
+      console.log('autoCat:raw-cat', rawCat, 'normalized', cat);
+    const validCats = ['General', 'Design', 'Product', 'Marketing', 'Tech', 'Growth', 'UX', 'Content', 'Finance', 'Operations'];
+    const canonicalCat = !!cat ? validCats.find(c => c.toLowerCase() === cat.toLowerCase()) : '';
+    const isValid = !!canonicalCat;
+    console.log('autoCat:is-valid', isValid, 'canonical', canonicalCat);
+    if (isValid && String(canonicalCat).toLowerCase() !== 'general') {
+      console.log('autoCat:auto-select-category', canonicalCat);
+      setCategory(String(canonicalCat) as any);
+        setIsAICategory(true);
+      console.log('✅ AI SELECTED CATEGORY:', canonicalCat);
+      } else {
+      console.log('autoCat:no-auto-select', cat);
+      }
+    } catch (e: any) {
+      console.log('autoCat:unexpected-error', e?.message || e);
+    } finally {
+      console.log('autoCat:done');
+      setAutoCatLoading(false);
+    }
+  }, []);
+
+  const resurfaceIdea = async () => {
+    console.log('🚀 Button clicked!');
+    setResurfaceLoading(true);
+    try {
+      let url = API_ENDPOINTS.RESURFACE_IDEA;
+      console.log('resurface:url:primary', url);
+      let response: any;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: title || 'Test idea',
+            category: category || 'General',
+          }),
+        });
+      } catch (e: any) {
+        console.log('resurface:primary-fetch-error', e?.message || e);
+      }
+      if (!response || !response.ok) {
+        const fallbackUrl = API_ENDPOINTS.RESURFACE_IDEA;
+        console.log('resurface:url:fallback', fallbackUrl);
+        try {
+          response = await fetch(fallbackUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: title || 'Test idea',
+              category: category || 'General',
+            }),
+          });
+        } catch (e: any) {
+          console.log('resurface:fallback-fetch-error', e?.message || e);
+        }
+      }
+      if (!response) {
+        console.log('resurface:no-response');
+        setResurfacePlan(['Network error occurred']);
+        return;
+      }
+      let data: any = {};
+      try {
+        data = await response.json();
+      } catch (e: any) {
+        console.log('resurface:json-parse-error', e?.message || e);
+      }
+      console.log('🔥 FULL RESPONSE:', data);
+      console.log('🔥 PLAN DATA:', data?.plan);
+      if (data?.success && Array.isArray(data.plan) && data.plan.length > 0) {
+        console.log('resurface:success', { success: true, plan: data.plan });
+        setResurfacePlan(data.plan);
+        console.log('✅ STATE SET:', data.plan);
+      } else {
+        console.log('❌ BAD DATA:', data);
+        setResurfacePlan(['No plan received from API']);
+      }
+    } catch (error) {
+      console.log('❌ ERROR:', error);
+      setResurfacePlan(['Network error occurred']);
+    } finally {
+      setResurfaceLoading(false);
+    }
+  };
+
+  const uploadImage = async (uri: string) => {
+    try {
+      Toast.show({ type: 'info' as const, text1: 'Uploading image…' });
+      const token = await user?.getIdToken?.();
+      const formData = new FormData();
+      formData.append('file', { uri, name: 'image.jpg', type: 'image/jpeg' } as any);
+      const res = await fetch(API_ENDPOINTS.UPLOAD_IMAGE, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const data: any = await res.json();
+      if (!res.ok || !data?.imageUrl) {
+        throw new Error((data && (data.error as any)) || 'Upload failed');
+      }
+      setImageUris(prev => [String(data.imageUrl), ...prev]);
+      Toast.show({ type: 'success' as const, text1: 'Image uploaded' });
+    } catch (e: any) {
+      console.log('uploadImage:error', e?.message || e);
+      Toast.show({ type: 'error' as const, text1: 'Image upload failed' });
+    }
+  };
+
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') return;
@@ -87,7 +266,9 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
     });
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const uris = result.assets.map(a => a.uri).filter(Boolean) as string[];
-      setImageUris(prev => [...prev, ...uris]);
+      for (const u of uris) {
+        await uploadImage(u);
+      }
     }
   };
 
@@ -102,7 +283,9 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
     });
     if (!result.canceled && result.assets && result.assets.length > 0) {
       const uris = result.assets.map(a => a.uri).filter(Boolean) as string[];
-      setImageUris(prev => [...prev, ...uris]);
+      for (const u of uris) {
+        await uploadImage(u);
+      }
     }
   };
 
@@ -112,7 +295,7 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
 
   // Bottom sheet removed in simplified form
 
-  const saveIdea = async () => {
+  const saveIdeaToFirebase = async () => {
     if (!validate()) return;
     try {
       setSaving(true);
@@ -129,7 +312,7 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
           title: title.trim(),
           description: description.trim(),
           category,
-          createdAt: selectedDate.getTime(),
+          createdAt: Date.now(),
           updatedAt: now,
           completed: false,
           favorite: false,
@@ -167,12 +350,56 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
         },
         { merge: true }
       );
-      Toast.show({ type: 'success', text1: 'Idea saved! ✨' });
+      Toast.show({ type: 'success', text1: 'Idea saved! 🎉' });
+      setTitle('');
+      setDescription('');
+      setImageUris([]);
       navigation.replace('MainTabs', { screen: 'Home' } as any);
     } catch (e) {
       setError('Failed to save. Please try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveIdea = async () => {
+    setLoading(true);
+    try {
+      const fullText = `${title} ${description}`;
+      let resp;
+      try {
+        resp = await fetch(API_ENDPOINTS.MODERATE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: fullText }),
+        });
+      } catch {
+        Toast.show({ type: 'error', text1: 'Network error', text2: 'Please check your connection' });
+        return;
+      }
+      if (!resp || !resp.ok) {
+        Toast.show({ type: 'error', text1: 'Network error', text2: 'Please check your connection' });
+        return;
+      }
+      let data: any = {};
+      try {
+        data = await resp.json();
+      } catch {
+        Toast.show({ type: 'error', text1: 'Network error', text2: 'Please check your connection' });
+        return;
+      }
+      if (!data?.allow) {
+        Toast.show({
+          type: 'error',
+          text1: 'Content blocked 😞',
+          text2: data?.reason || 'Please try different content',
+          visibilityTime: 4000,
+        });
+        return;
+      }
+      await saveIdeaToFirebase();
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -245,43 +472,55 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
     setTitle(prev => (prev && prev.trim().length > 0 ? prev : first.slice(0, 80)));
   };
 
-  const transcribeAudio = async (audioUri: string) => {
+  const transcribeAudio = async (audioUri: string): Promise<void> => {
+    console.log('🎤 Starting transcription - Audio URI:', audioUri);
     try {
       setIsTranscribing(true);
-      Toast.show({ type: 'info', text1: 'Converting speech to text...', position: 'top' });
-      const key = getOpenAIKey();
-      if (!key) {
-        setIsTranscribing(false);
-        Toast.show({ type: 'error', text1: 'OpenAI API key missing' });
-        return;
-      }
+      Toast.show({
+        type: 'info' as const,
+        text1: '🎤 Converting speech to text...',
+        position: 'top' as const,
+      });
       const form = new FormData();
-      const lower = (audioUri || '').toLowerCase();
-      const isCAF = lower.endsWith('.caf');
-      const fileType = isCAF ? 'audio/x-caf' : 'audio/m4a';
-      const fileName = isCAF ? 'note.caf' : 'recording.m4a';
-      form.append('file', { uri: audioUri, type: fileType, name: fileName } as any);
-      form.append('model', 'whisper-1');
-      form.append('language', 'hi');
-      form.append('response_format', 'json');
-      const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      const lowerUri = (audioUri || '').toLowerCase();
+      const isCAF = lowerUri.endsWith('.caf');
+      form.append('file', {
+        uri: audioUri,
+        type: isCAF ? 'audio/x-caf' : 'audio/m4a',
+        name: isCAF ? 'recording.caf' : 'recording.m4a',
+      } as any);
+      const BACKEND_URL = API_ENDPOINTS.VOICE_TO_TEXT;
+      console.log('🌐 Calling backend:', BACKEND_URL);
+      const response = await fetch(BACKEND_URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key}` },
         body: form,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setIsTranscribing(false);
-        Toast.show({ type: 'error', text1: 'Transcription failed', text2: data?.error?.message || 'Please try again' });
-        return;
+      console.log('📡 Response status:', response.status);
+      const data: TranscriptionResponse = await response.json();
+      console.log('📄 Backend response:', data);
+      if (!response.ok) {
+        throw new Error(`Backend error ${response.status}: ${(data as any)?.error || response.statusText}`);
       }
-      const t = typeof data?.text === 'string' ? data.text : '';
-      fillFromTranscription(t);
+      const text = data.text || '';
+      if (!text.trim()) {
+        throw new Error('No speech detected in audio');
+      }
+      fillFromTranscription(text);
+      Toast.show({
+        type: 'success' as const,
+        text1: '✅ Voice to text complete!',
+        text2: `${data.category} category auto-assigned`,
+      });
+      console.log('🎉 SUCCESS - Text:', text.substring(0, 100), 'Category:', data.category);
+    } catch (error: any) {
+      console.error('❌ Transcription failed:', error.message);
+      Toast.show({
+        type: 'error' as const,
+        text1: '❌ Transcription failed',
+        text2: error.message || 'Check backend connection',
+      });
+    } finally {
       setIsTranscribing(false);
-      Toast.show({ type: 'success', text1: 'Text filled from voice' });
-    } catch {
-      setIsTranscribing(false);
-      Toast.show({ type: 'error', text1: 'Transcription failed', text2: 'Please try again' });
     }
   };
 
@@ -290,6 +529,10 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
       if (recordTimerRef.current) {
         clearTimeout(recordTimerRef.current);
         recordTimerRef.current = null;
+      }
+      if (autoCatTimeoutRef.current) {
+        clearTimeout(autoCatTimeoutRef.current as any);
+        autoCatTimeoutRef.current = null;
       }
       const cleanup = async () => {
         try {
@@ -309,7 +552,12 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: '#f3f5ff', paddingTop: 0, paddingBottom:10 }]}>
       <KeyboardAvoidingView style={styles.flex1} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 20 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.content}>
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Title</Text>
@@ -317,13 +565,34 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
                   <Ionicons name="bulb-outline" size={18} color="#3d60d5" style={styles.iconLeft} />
                   <TextInput
                     value={title}
-                    onChangeText={setTitle}
+                    onChangeText={(text) => {
+                      try {
+                        console.log('title:change', text);
+                        setTitle(text as any);
+                        if (autoCatTimeoutRef.current) {
+                          console.log('title:clear-timeout');
+                          clearTimeout(autoCatTimeoutRef.current as any);
+                          autoCatTimeoutRef.current = null;
+                        }
+                        const trimmed = String(text || '').trim();
+                        if (trimmed.length >= 4) {
+                          console.log('title:debounce-schedule', 1200);
+                          autoCatTimeoutRef.current = setTimeout(() => {
+                            autoCategorizeIdea(trimmed);
+                          }, 1200);
+                        } else {
+                          console.log('title:badge-clear-short');
+                          setAutoCatLoading(false);
+                        }
+                      } catch {}
+                    }}
                     placeholder="Enter your idea title"
                     placeholderTextColor="#9ca3af"
                     style={styles.textInput}
                   />
                 </View>
               </View>
+              {/* AI badge removed per new UX; auto-selects category chip instead */}
 
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Description</Text>
@@ -345,10 +614,13 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
 
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>Category</Text>
-                <Pressable accessibilityRole="button" onPress={() => setCategoryModalVisible(true)} style={[styles.inputRow, styles.smallRow, { position: 'relative' }]}>
+                <Pressable accessibilityRole="button" onPress={() => setCategoryModalVisible(true)} style={[styles.inputRow, styles.smallRow, isAICategory ? styles.categoryAIGlow : null, { position: 'relative' }]}>
                   <Ionicons name="pricetag-outline" size={18} color="#3d60d5" style={styles.iconLeft} />
                   <Text style={styles.dateFieldText}>&nbsp;{category}</Text>
                   <Ionicons name="chevron-down" size={16} color="#9CA3AF" style={styles.chevronIcon} />
+                  {isAICategory ? (
+                    <Ionicons name="checkmark-circle" size={18} color="#10b981" style={{ position: 'absolute', right: 34 }} />
+                  ) : null}
                 </Pressable>
                 <View style={{ marginTop: 8 }}>
                   <View style={styles.categoryGrid}>
@@ -357,9 +629,9 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
                       return (
                         <Pressable
                           key={c}
-                          onPress={() => setCategory(c)}
+                          onPress={() => { setCategory(c); setIsAICategory(false); }}
                           android_ripple={{ color: 'rgba(25,118,210,0.12)', borderless: false }}
-                          style={[styles.categoryChip, active && styles.categoryChipActive]}
+                          style={[styles.categoryChip, active && styles.categoryChipActive, active && isAICategory && styles.categoryChipAIGlow]}
                         >
                           <Text style={[styles.categoryChipText, active && styles.categoryChipTextActive]}>{c}</Text>
                         </Pressable>
@@ -389,48 +661,168 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
                 </Pressable>
               </View>
 
-              <View style={styles.fieldBlock}>
-                <Text style={styles.fieldLabel}>Date</Text>
-                <Pressable accessibilityRole="button" onPress={() => setDateModalVisible(true)} style={[styles.inputRow, styles.smallRow, { position: 'relative' }]}>
-                  <Ionicons name="calendar-outline" size={18} color="#3d60d5" style={styles.iconLeft} />
-                  <Text style={styles.dateFieldText}>
-                    {selectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </Text>
-                  <Ionicons name="chevron-down" size={16} color="#9CA3AF" style={styles.chevronIcon} />
-                </Pressable>
-              </View>
-              <View style={styles.bottomActions}>
-                <View style={styles.saveContainer}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={saveIdea}
-                    disabled={saving || title.trim().length === 0}
-                    style={({ pressed }) => [
-                      styles.savePressable,
-                      { opacity: saving || title.trim().length === 0 ? 0.7 : 1 },
-                      pressed ? { elevation: 12, transform: [{ scale: 0.98 }] } : null,
-                    ]}
-                    android_ripple={{ color: 'rgba(99,102,241,0.2)' }}
-                    onPressIn={() => Vibration.vibrate(10)}
+              <TouchableOpacity
+                onPress={() => {
+                  if (title && title.trim()) {
+                    navigation.navigate('ResurfaceIdea', {
+                      ideaText: title.trim(),
+                      ideaCategory: category || 'General',
+                    });
+                  } else {
+                    Alert.alert('Error', 'Please enter an idea first!');
+                  }
+                }}
+                disabled={!title?.trim()}
+                style={{
+                  backgroundColor: '#4F46E5',
+                  padding: 15,
+                  borderRadius: 12,
+                  marginTop: 10,
+                  alignItems: 'center',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.2,
+                  shadowRadius: 4,
+                  elevation: 5,
+                }}
+                activeOpacity={0.9}
+              >
+                <Text style={{ color: 'white', fontSize: 18, fontWeight: 'bold' }}>
+                  🚀 RESURFACE IDEA
+                </Text>
+              </TouchableOpacity>
+
+              {resurfacePlan.length > 0 && (
+                <View
+                  style={{
+                    marginTop: 30,
+                    marginBottom: 40,
+                    padding: 25,
+                    backgroundColor: '#f8fafc',
+                    borderRadius: 20,
+                    marginHorizontal: 5,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.15,
+                    shadowRadius: 12,
+                    elevation: 10,
+                    maxHeight: 400,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 22,
+                      fontWeight: '800',
+                      textAlign: 'center',
+                      marginBottom: 25,
+                      color: '#1e293b',
+                      backgroundColor: '#e2e8f0',
+                      paddingVertical: 12,
+                      paddingHorizontal: 20,
+                      borderRadius: 15,
+                    }}
                   >
-                    <LinearGradient colors={['#3d60d5', '#3348b8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveButtonGradient}>
-                      <Text style={styles.saveBtnLabel}>{saving ? 'Saving...' : 'Submit'}</Text>
-                    </LinearGradient>
-                  </Pressable>
+                    🎯 AI Action Plan Ready!
+                  </Text>
+
+                  <ScrollView
+                    nestedScrollEnabled={true}
+                    showsVerticalScrollIndicator={false}
+                    style={{ maxHeight: 320 }}
+                  >
+                    {resurfacePlan.map((step, index) => (
+                      <View
+                        key={`plan-${index}`}
+                        style={{
+                          flexDirection: 'row',
+                          backgroundColor: 'white',
+                          marginBottom: 15,
+                          padding: 20,
+                          borderRadius: 16,
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 2 },
+                          shadowOpacity: 0.1,
+                          shadowRadius: 8,
+                          elevation: 5,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 20,
+                            backgroundColor: '#4F46E5',
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                            marginRight: 15,
+                          }}
+                        >
+                          <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 18 }}>
+                            {index + 1}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 16, color: '#334155', flex: 1, lineHeight: 24 }}>
+                          {step}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
                 </View>
-                <View style={styles.micWrap}>
+              )}
+
+              <View style={styles.bottomActions}>
+                <View style={styles.micSubmitRow}>
                   <Pressable
                     accessibilityRole="button"
                     onPress={isRecording ? stopVoiceRecording : startVoiceRecording}
                     style={({ pressed }) => [
-                      styles.micPill,
+                      styles.micButton,
                       pressed ? { transform: [{ scale: 0.98 }] } : null,
                     ]}
-                    android_ripple={{ color: 'rgba(255,68,68,0.25)' }}
+                    android_ripple={{ color: 'rgba(255,68,68,0.15)' }}
                   >
-                    <Ionicons name={isRecording ? 'stop' : 'mic'} size={20} color="#FFFFFF" />
+                    <Ionicons name={isRecording ? 'stop' : 'mic'} size={24} color="#666666" />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleSaveIdea}
+                    disabled={loading || saving || title.trim().length === 0 || !category}
+                    style={({ pressed }) => [
+                      styles.submitButton,
+                      (loading || saving || title.trim().length === 0 || !category) ? styles.submitDisabled : null,
+                      pressed ? { transform: [{ scale: 0.99 }] } : null,
+                    ]}
+                    android_ripple={{ color: 'rgba(16,185,129,0.2)' }}
+                    onPressIn={() => Vibration.vibrate(10)}
+                  >
+                    <Text style={styles.submitText}>{loading ? 'Checking...' : (saving ? 'Saving...' : 'Save Idea')}</Text>
                   </Pressable>
                 </View>
+               <TouchableOpacity
+                 onPress={async () => {
+                   try {
+                     if (user) {
+                       const token = await user.getIdToken();
+                       console.log('🆔 FULL TOKEN:', token);
+                       Alert.alert('Token Ready!', `Token: ${String(token).slice(0, 50)}...\nCheck Metro logs!`);
+                     } else {
+                       Alert.alert('Login First!', 'Please login to get token');
+                     }
+                   } catch {
+                     Alert.alert('Error', 'Failed to get token');
+                   }
+                 }}
+                 style={{
+                   backgroundColor: '#FF6B35',
+                   padding: 15,
+                   borderRadius: 12,
+                   marginTop: 10,
+                   alignItems: 'center',
+                 }}
+               >
+                 <Text style={{ color: 'white', fontWeight: 'bold' }}>🆔 GET FIREBASE TOKEN</Text>
+               </TouchableOpacity>
               </View>
 
           </View>
@@ -477,6 +869,7 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
                     <Pressable
                       key={c}
                       onPress={() => { setCategory(c); setCategoryModalVisible(false); }}
+                      onPressOut={() => { setIsAICategory(false); }}
                       android_ripple={{ color: 'rgba(25,118,210,0.12)', borderless: false }}
                       style={[styles.categoryChip, active && styles.categoryChipActive]}
                     >
@@ -489,50 +882,27 @@ export const CreateIdeaScreen = ({ navigation, route }: Props) => {
           </View>
         </Modal>
 
-        <Modal visible={dateModalVisible} transparent animationType="fade" statusBarTranslucent>
+        
+        
+        <Modal visible={showAIPlan} transparent animationType="fade" statusBarTranslucent>
           <View style={styles.modalBackdrop}>
-            <View style={[styles.modalCard, { shadowColor: theme.colors.fabShadow }]}>
-              <View style={styles.calHeaderRow}>
-                <Pressable accessibilityRole="button" onPress={() => { const m = calMonth === 0 ? 11 : calMonth - 1; const y = calMonth === 0 ? calYear - 1 : calYear; setCalMonth(m); setCalYear(y); }} style={styles.calNavBtn}>
-                  <Ionicons name="chevron-back" size={18} color="#233DFF" />
-                </Pressable>
-                <Text style={styles.calTitle}>{new Date(calYear, calMonth, 1).toLocaleString(undefined, { month: 'long', year: 'numeric' })}</Text>
-                <Pressable accessibilityRole="button" onPress={() => { const m = calMonth === 11 ? 0 : calMonth + 1; const y = calMonth === 11 ? calYear + 1 : calYear; setCalMonth(m); setCalYear(y); }} style={styles.calNavBtn}>
-                  <Ionicons name="chevron-forward" size={18} color="#233DFF" />
-                </Pressable>
-              </View>
-              <View style={styles.calWeekRow}>
-                {['S','M','T','W','T','F','S'].map((d) => (
-                  <Text key={d} style={styles.calWeekLabel}>{d}</Text>
+            <View style={[styles.modalCard, { shadowColor: '#D4AF37' }]}>
+              <Text style={styles.modalTitle}>AI Execution Plan</Text>
+              <ScrollView style={{ maxHeight: 280 }}>
+                {aiPlan.map((p, i) => (
+                  <View key={`ai-${i}`} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+                    <Ionicons name="checkmark-circle" size={18} color="#D4AF37" />
+                    <Text style={{ marginLeft: 10, fontSize: 14, fontWeight: '600', color: '#1A1A1A' }}>{p}</Text>
+                  </View>
                 ))}
-              </View>
-              <View style={styles.calGrid}>
-                {Array.from({ length: new Date(calYear, calMonth, 1).getDay() }, () => 0).map((_, idx) => (
-                  <View key={`b-${idx}`} style={styles.calCellBlank} />
-                ))}
-                {Array.from({ length: new Date(calYear, calMonth + 1, 0).getDate() }, (_, i) => i + 1).map((day) => {
-                  const isSel =
-                    selectedDate.getFullYear() === calYear &&
-                    selectedDate.getMonth() === calMonth &&
-                    selectedDate.getDate() === day;
-                  return (
-                    <Pressable
-                      key={`d-${day}`}
-                      onPress={() => { const d = new Date(calYear, calMonth, day); setSelectedDate(d); setDateModalVisible(false); }}
-                      style={[styles.calCell, isSel && styles.calCellActive]}
-                    >
-                      <Text style={[styles.calCellText, isSel && { color: '#FFFFFF' }]}>{day}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setDateModalVisible(false)} activeOpacity={0.8}>
+              </ScrollView>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setShowAIPlan(false)} activeOpacity={0.8}>
                 <Text style={styles.modalCloseText}>Close</Text>
               </TouchableOpacity>
             </View>
           </View>
         </Modal>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -559,6 +929,16 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
+  },
+  categoryAIGlow: {
+    borderColor: '#10b981',
+    borderWidth: 2,
+    backgroundColor: '#f0fdf4',
+  },
+  categoryChipAIGlow: {
+    borderColor: '#10b981',
+    borderWidth: 2,
+    backgroundColor: '#f0fdf4',
   },
   smallRow: {
     height: 40,
@@ -964,11 +1344,10 @@ const styles = StyleSheet.create({
   thumbTiny: { width: 24, height: 24, borderRadius: 6, marginRight: 8 },
   bottomActions: {
     position: 'relative',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 0,
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    paddingBottom: 40,
+    backgroundColor: '#F8FAFC',
   },
   saveContainer: { width: '70%' },
   micWrap: { width: '30%', alignItems: 'flex-end', justifyContent: 'center', marginLeft: 12 },
@@ -984,6 +1363,19 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   saveButtonGradient: { flex: 1, borderRadius: 50, alignItems: 'center', justifyContent: 'center' },
+  aiPressable: {
+    height: 56,
+    borderRadius: 16,
+    overflow: 'hidden',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    marginTop: 4,
+  },
+  aiButtonGradient: { flex: 1, borderRadius: 50, alignItems: 'center', justifyContent: 'center' },
+  aiBtnLabel: { color: '#1A1A1A', fontSize: 16, fontWeight: '700' },
   micPill: {
     width: '100%',
     height: 52,
@@ -1038,6 +1430,57 @@ const styles = StyleSheet.create({
   },
   actionFieldText: { fontSize: 15, fontWeight: '600', color: '#374151' },
   actionIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  aiResurfaceButton: {
+    backgroundColor: '#8B5CF6',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginVertical: 12,
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  aiButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  micSubmitRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  micButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+  },
+  submitButton: {
+    flex: 1,
+    backgroundColor: '#10B981',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  submitDisabled: {
+    backgroundColor: '#CBD5E1',
+  },
+  submitText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
   dateField: {
     height: 56,
     borderRadius: 16,
@@ -1133,4 +1576,17 @@ const styles = StyleSheet.create({
   modalBtnText: { fontSize: 14, fontWeight: '700', color: '#233DFF' },
   modalClose: { marginTop: 12, alignSelf: 'flex-end' },
   modalCloseText: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
+  planContainer: {
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  planTitle: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 8 },
+  planItem: { fontSize: 14, color: '#334155', marginBottom: 6, fontWeight: '600' },
 });

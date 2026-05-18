@@ -178,7 +178,7 @@ export const IdeaDetailScreen = ({ route, navigation }: Props) => {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: true,
-      headerStyle: { backgroundColor: '#3d60d5', height: 56 },
+      headerStyle: { backgroundColor: '#3d60d5' },
       headerTintColor: '#FFFFFF',
       headerTitle: () => (
         <Text style={{ fontSize: 17, fontWeight: '600', color: '#FFFFFF', marginLeft: 12 }}>

@@ -6,10 +6,6 @@ import { StatusBar } from 'expo-status-bar';
 import { View, Text } from 'react-native';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { AppStateProvider } from './src/state/AppState';
-import { WriteIdeaScreen } from './src/screens/WriteIdeaScreen';
-import { RecordVoiceScreen } from './src/screens/RecordVoiceScreen';
-import { AttachScreenshotScreen } from './src/screens/AttachScreenshotScreen';
-import { CaptureMethodScreen } from './src/screens/CaptureMethodScreen';
 import { MainTabs } from './src/navigation/MainTabs';
 import { AppSplashScreen } from './src/screens/AppSplashScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -20,6 +16,8 @@ import { DashboardScreen } from './src/screens/DashboardScreen';
 import { CreateIdeaScreen } from './src/screens/CreateIdeaScreen';
 import { IdeaDetailScreen } from './src/screens/IdeaDetailScreen';
 import { FavoritesScreen } from './src/screens/FavoritesScreen';
+import { AIResurfaceDetailScreen } from './src/screens/AIResurfaceDetailScreen';
+import { ResurfaceIdeaScreen } from './src/screens/ResurfaceIdeaScreen';
 import { AuthProvider, useAuth } from './src/auth/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AuthStackParamList } from './src/navigation/types';
@@ -111,6 +109,8 @@ const AppContent = () => {
               />
               <Stack.Screen name="IdeaDetail" component={IdeaDetailScreen as any} options={{ headerShown: true, title: 'Idea Details' }} />
               <Stack.Screen name="Favorites" component={FavoritesScreen as any} options={{ headerShown: true, title: 'Favorites' }} />
+              <Stack.Screen name="AIResurfaceDetail" component={AIResurfaceDetailScreen as any} options={{ headerShown: true, title: 'AI Idea Enhancer' }} />
+              <Stack.Screen name="ResurfaceIdea" component={ResurfaceIdeaScreen as any} options={{ headerShown: true, title: 'Resurface Idea' }} />
             </Stack.Navigator>
           )}
         </NavigationContainer>
